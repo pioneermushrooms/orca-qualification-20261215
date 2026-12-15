@@ -1,0 +1,8 @@
+name: Synthetic diagnostic
+on: [push, workflow_dispatch]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo synthetic
