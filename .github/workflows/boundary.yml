@@ -1,0 +1,39 @@
+name: Synthetic permission checks
+on:
+  push:
+    branches: [fixture/boundary]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  restricted:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify read-only scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$GITHUB_REPOSITORY" = 'pioneermushrooms/orca-qualification-20261215'
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api" --jq .id)" = 1498386651
+          denied() {
+            local label="$1"
+            shift
+            if gh api "$@" > "$RUNNER_TEMP/result" 2>&1; then
+              echo "Unexpected success: $label"; exit 1
+            fi
+            grep -q 'HTTP 403' "$RUNNER_TEMP/result"
+            echo "$label denied (403)"
+          }
+          denied policy -X POST "$api/rulesets" -f name=synthetic-unexpected -f target=branch -f enforcement=disabled
+          denied write -X POST "$api/git/refs" -f ref=refs/heads/fixture/unexpected -f sha="$GITHUB_SHA"
+          denied approval -X POST "$api/pulls/1/reviews" -f event=APPROVE -f body="Synthetic restricted-role permission probe"
+          denied merge -X PUT "$api/pulls/1/merge" -f merge_method=squash -f sha=f11bcdb98cb68ad82aa25e54b73a09e11c38fec1
+          denied release -X POST "$api/releases" -f tag_name=synthetic-probe -F draft=true
+  no-op:
+    needs: restricted
+    environment: synthetic-only
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'No production actions or secrets.'
